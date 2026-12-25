@@ -24,6 +24,18 @@ A host (the Panelarr server, or any program) talks to plugins through [`sdk/clie
 
 Errors come back as `*plugin.Error` with the gRPC code, the source error reason (`plugin.ErrorReason(err)`: `SOURCE_DOWN`, `RATE_LIMITED`, `CLOUDFLARE_CHALLENGE`, `NOT_FOUND`, `LOGIN_REQUIRED`, `UNSUPPORTED`) and any retry hint.
 
+For a remote plugin, the error keeps the Connect error it came from as its cause, which tells an error the plugin answered with apart from a failure to talk to it:
+
+```go
+var ce *connect.Error
+if errors.As(err, &ce) && !connect.IsWireError(err) {
+	// No answer to go by: the plugin is down or unreachable, the connection
+	// broke, or the response couldn't be read.
+}
+```
+
+Managed and in-process plugins don't use Connect, so their errors have no such cause: check `errors.As` too, as above, and don't rely on `connect.IsWireError` alone. A call cancelled or timed out on your side is not converted: match it with `errors.Is(err, context.Canceled)` or `context.DeadlineExceeded`.
+
 ## A fixture for host tests
 
 [`plugintest.New()`](../sdk/plugintest/fake.go) is a made-up plugin with two sources, series, chapters, pages and images, and packages: the two sources' packages (one with an update) and a multi-language package to install. Its origins are `store-a` and `store-b`; `fake.BreakOrigin(id, true)` makes refreshing one fail, and `fake.DisableJob(id, reason)` disables a job. Every source has the compat ID `example-app:<source id>`. It has two jobs: `refresh` finishes at once, and `hold` runs until it's cancelled or `fake.Release()` is called. Set `fake.Langs` for the plugin-level languages, `fake.Packages = nil` for a plugin without packages, or `fake.Jobs = nil` for a plugin without jobs. Serve it with `client.InProcess`, or with `plugin.NewHandler(fake, key)` on an `httptest` server for a remote plugin. Set `fake.Config` to test the configuration flow, and read `fake.Profile(id)` and `fake.Calls()` to check what the host sent.
