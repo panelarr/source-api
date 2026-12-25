@@ -28,7 +28,11 @@ For a remote plugin, the error keeps the Connect error it came from as its cause
 
 ```go
 var ce *connect.Error
-if errors.As(err, &ce) && !connect.IsWireError(err) {
+switch {
+case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+	// Your own cancellation or timeout, returned unconverted. Check it first:
+	// it can also match the next case.
+case errors.As(err, &ce) && !connect.IsWireError(err):
 	// No answer to go by: the plugin is down or unreachable, the connection
 	// broke, or the response couldn't be read.
 }
