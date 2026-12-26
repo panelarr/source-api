@@ -86,7 +86,24 @@ type Error struct {
 	// Metadata is extra detail for the ErrorInfo, e.g. the job_id of
 	// JOB_DISABLED.
 	Metadata map[string]string
+
+	// cause is the Connect error this one was converted from, if any.
+	cause error
 }
+
+// Unwrap returns the *connect.Error that [FromConnectError] converted, and
+// nil for an error made any other way. [connect.IsWireError] is then true
+// for an error the other side answered with, and false for a failure the
+// client saw itself, such as a refused connection:
+//
+//	var ce *connect.Error
+//	remote := errors.As(err, &ce)
+//	answered := remote && connect.IsWireError(err)
+//
+// The cause is as received: changing e's fields doesn't change it. It is not
+// part of [Error.Error] and is not sent on by [ToConnectError] or
+// [ToGRPCError].
+func (e *Error) Unwrap() error { return e.cause }
 
 func (e *Error) Error() string {
 	var b strings.Builder
@@ -302,16 +319,21 @@ func fromDetail(pe *Error, v any) {
 }
 
 // FromConnectError converts an error returned by a Connect client into an
-// *Error. Context errors are returned unchanged.
+// *Error that keeps it as its cause (see [Error.Unwrap]). Context errors and
+// errors that already are an *Error are returned unchanged.
 func FromConnectError(err error) error {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	var converted *Error
+	if errors.As(err, &converted) {
 		return err
 	}
 	var ce *connect.Error
 	if !errors.As(err, &ce) {
 		return err
 	}
-	pe := &Error{Code: ce.Code(), Message: ce.Message()}
+	pe := &Error{Code: ce.Code(), Message: ce.Message(), cause: ce}
 	for _, d := range ce.Details() {
 		if v, derr := d.Value(); derr == nil {
 			fromDetail(pe, v)
