@@ -860,9 +860,18 @@ components:
           type: string
           title: instance_id
           description: |-
-            Changes whenever the plugin starts (and may have lost what a host pushed to it),
-             and stays the same while it runs. Hosts that see a new value push configuration and
-             network profiles again. Empty when the plugin doesn't say.
+            Identifies this run of the plugin: it changes whenever the plugin starts (and may
+             have lost what a host pushed to it), and stays the same while it runs. Hosts that see
+             a new value push configuration and network profiles again. Plugins fill it in with 1
+             to 128 visible ASCII characters, without commas; a new random value at every start
+             will do. Hosts can't tell anything from an empty one.
+
+             A host names the value on its later calls in the "panelarr-expect-instance" header
+             (gRPC metadata). The plugin then refuses, before doing anything, a call that names
+             another value than the one in its latest Health answer, with FAILED_PRECONDITION and
+             the reason INSTANCE_CHANGED. Health and GetInfo are never checked, and neither is a
+             call without the header. An empty header is refused, and so is one sent with several
+             values unless each is that value.
       title: HealthResponse
       additionalProperties: false
     panelarr.source.v1.HealthStatus:
@@ -3164,3 +3173,6 @@ tags:
        the status carries a google.rpc.ErrorInfo whose `reason` is one of ErrorReason's
        names without the `ERROR_REASON_` prefix (for example `RATE_LIMITED`), and whose
        `domain` is `source.panelarr`. RATE_LIMITED may also carry a google.rpc.RetryInfo.
+
+       A host can name the plugin instance it means a call for, in the
+       "panelarr-expect-instance" header; see HealthResponse.instance_id.

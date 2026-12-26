@@ -281,6 +281,9 @@ const (
 	// The job can't run now; Job.disabled_reason says why. Sent with FAILED_PRECONDITION;
 	// the ErrorInfo's metadata `job_id` names the job.
 	ErrorReason_ERROR_REASON_JOB_DISABLED ErrorReason = 10
+	// The call names another instance of the plugin than the one that got it (see
+	// HealthResponse.instance_id). Sent with FAILED_PRECONDITION; the call did nothing.
+	ErrorReason_ERROR_REASON_INSTANCE_CHANGED ErrorReason = 11
 )
 
 // Enum value maps for ErrorReason.
@@ -297,6 +300,7 @@ var (
 		8:  "ERROR_REASON_STORE_INVALID",
 		9:  "ERROR_REASON_ALREADY_RUNNING",
 		10: "ERROR_REASON_JOB_DISABLED",
+		11: "ERROR_REASON_INSTANCE_CHANGED",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED":          0,
@@ -310,6 +314,7 @@ var (
 		"ERROR_REASON_STORE_INVALID":        8,
 		"ERROR_REASON_ALREADY_RUNNING":      9,
 		"ERROR_REASON_JOB_DISABLED":         10,
+		"ERROR_REASON_INSTANCE_CHANGED":     11,
 	}
 )
 
@@ -1277,9 +1282,18 @@ type HealthResponse struct {
 	Status HealthStatus           `protobuf:"varint,1,opt,name=status,proto3,enum=panelarr.source.v1.HealthStatus" json:"status,omitempty"`
 	// Optional detail for humans.
 	Message string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
-	// Changes whenever the plugin starts (and may have lost what a host pushed to it),
-	// and stays the same while it runs. Hosts that see a new value push configuration and
-	// network profiles again. Empty when the plugin doesn't say.
+	// Identifies this run of the plugin: it changes whenever the plugin starts (and may
+	// have lost what a host pushed to it), and stays the same while it runs. Hosts that see
+	// a new value push configuration and network profiles again. Plugins fill it in with 1
+	// to 128 visible ASCII characters, without commas; a new random value at every start
+	// will do. Hosts can't tell anything from an empty one.
+	//
+	// A host names the value on its later calls in the "panelarr-expect-instance" header
+	// (gRPC metadata). The plugin then refuses, before doing anything, a call that names
+	// another value than the one in its latest Health answer, with FAILED_PRECONDITION and
+	// the reason INSTANCE_CHANGED. Health and GetInfo are never checked, and neither is a
+	// call without the header. An empty header is refused, and so is one sent with several
+	// values unless each is that value.
 	InstanceId    string `protobuf:"bytes,3,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -7194,7 +7208,7 @@ const file_panelarr_source_v1_source_plugin_proto_rawDesc = "" +
 	"\x19HEALTH_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15HEALTH_STATUS_SERVING\x10\x01\x12\x1a\n" +
 	"\x16HEALTH_STATUS_DEGRADED\x10\x02\x12\x1d\n" +
-	"\x19HEALTH_STATUS_NOT_SERVING\x10\x03*\xf0\x02\n" +
+	"\x19HEALTH_STATUS_NOT_SERVING\x10\x03*\x93\x03\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12%\n" +
 	"!ERROR_REASON_CLOUDFLARE_CHALLENGE\x10\x01\x12\x1d\n" +
@@ -7207,7 +7221,8 @@ const file_panelarr_source_v1_source_plugin_proto_rawDesc = "" +
 	"\x1aERROR_REASON_STORE_INVALID\x10\b\x12 \n" +
 	"\x1cERROR_REASON_ALREADY_RUNNING\x10\t\x12\x1d\n" +
 	"\x19ERROR_REASON_JOB_DISABLED\x10\n" +
-	"*y\n" +
+	"\x12!\n" +
+	"\x1dERROR_REASON_INSTANCE_CHANGED\x10\v*y\n" +
 	"\x12SourceHealthStatus\x12$\n" +
 	" SOURCE_HEALTH_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17SOURCE_HEALTH_STATUS_OK\x10\x01\x12 \n" +

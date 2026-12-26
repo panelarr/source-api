@@ -41,7 +41,7 @@ const (
 	CodeAlreadyExists      = connect.CodeAlreadyExists
 )
 
-// Reason is why a request failed because of the upstream source: an
+// Reason says why a request failed, e.g. because of the upstream source: an
 // ErrorReason name without its prefix, e.g. "SOURCE_DOWN". It travels as the
 // reason of a google.rpc.ErrorInfo.
 type Reason string
@@ -60,6 +60,8 @@ const (
 	// Jobs.
 	ReasonAlreadyRunning Reason = "ALREADY_RUNNING"
 	ReasonJobDisabled    Reason = "JOB_DISABLED"
+	// The call named another instance of the plugin.
+	ReasonInstanceChanged Reason = "INSTANCE_CHANGED"
 )
 
 // ReasonOf turns an ErrorReason value into its wire name.
@@ -198,6 +200,21 @@ func ErrJobDisabled(jobID, reason string) *Error {
 	e := reasoned(CodeFailedPrecondition, ReasonJobDisabled, "job %s can't run now: %s", jobID, reason)
 	e.Metadata = map[string]string{"job_id": jobID}
 	return e
+}
+
+// ErrInstanceChanged says the call named another instance of the plugin than
+// the one that got it. The SDK answers with it before the plugin's code runs.
+// A plugin that forwards to a backend returns it itself when it notices that
+// the backend restarted, for a call it has not acted on.
+func ErrInstanceChanged() *Error {
+	return reasoned(CodeFailedPrecondition, ReasonInstanceChanged,
+		"the plugin instance the call names isn't the current one: ask Health, set the plugin up again and repeat the call")
+}
+
+// IsInstanceChanged reports whether err is that refusal: the call did
+// nothing. See [ExpectInstanceHeader].
+func IsInstanceChanged(err error) bool {
+	return ErrorCode(err) == CodeFailedPrecondition && ErrorReason(err) == ReasonInstanceChanged
 }
 
 // ErrorCode returns the code of err: the code of an *Error, CodeCanceled or

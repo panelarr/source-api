@@ -46,12 +46,31 @@ The jobs and runs are messages of `panelarr.jobs.v1` ([proto](../proto/panelarr/
 
 ## Restarts and network profiles
 
-- **`HealthResponse.instance_id`** changes whenever the plugin starts and stays the same while it runs. A host that sees a new value pushes the plugin's configuration and network profiles again. The Go SDK fills it in for every plugin.
+A plugin keeps what a host sent it in memory, unless it stores it itself. A host can tell that a plugin was restarted and set it up again:
+
+- **`HealthResponse.instance_id`** changes whenever the plugin starts and stays the same while it runs. A host that sees a new value pushes the plugin's configuration and network profiles again.
+- **`panelarr-expect-instance`** is a request header (gRPC metadata) in which the host names the ID it means a call for. A plugin that is no longer that instance refuses the call, so the host can set it up and repeat it ([hosting.md](hosting.md#restarts-and-instances)).
+
+The Go SDK does the plugin's part for every plugin: it adds a random ID per process (a plugin that sets its own keeps it) and checks the header before the plugin's code runs. A plugin written without it must do all of this:
+
+1. **Fill in `instance_id`** in every `Health` answer, with a new random value at every start. It is 1 to 128 visible ASCII characters (`0x21` to `0x7E`), without commas.
+2. **Check the header on every method**, unary and streaming, over every protocol the plugin serves, except `Health` and `GetInfo`, which are never checked. Check it before doing anything; for `FetchImage`, before the first message.
+3. **No header, no check.** An empty header is refused. A header sent with several values is refused unless every one of them is the current ID.
+4. **Accept only the current ID:** the one in the latest `Health` answer. There is no grace period for an older one, and before the first answer no ID is current. When `Health` calls overlap, the answer to a call that began earlier must not replace the ID of one that began later.
+5. **Refuse with `FAILED_PRECONDITION`** and a `google.rpc.ErrorInfo` with reason `INSTANCE_CHANGED` and domain `source.panelarr`.
+
+A plugin that forwards to a backend and builds its ID from the backend's compares with the ID it answered, and doesn't pass the host's header on to the backend. It learns of a restarted backend through `Health`; when it notices one earlier, it returns the refusal itself for a call it hasn't acted on (`plugin.ErrInstanceChanged()` in Go) until a `Health` answer has carried the new ID.
+
+Two more rules hold for every plugin:
+
+- **One plugin process per address.** Several copies behind one address each have their own ID and their own configuration and profiles, which isn't supported.
+- **A plugin that takes network profiles makes no requests to a source before the host has sent that source's profile:** not at start-up, and not while answering `Health`, `GetInfo`, `SetConfig` or `ListSources`, which all come before the profiles. A host may send no profile for a source that needs none; a later call for that source is then free to make requests.
+
 - **`GetNetworkProfile(source_id)`** (optional) says which profile a source uses now and where it comes from: `PUSHED` (by a host), `PLUGIN` (the plugin's own configuration) or `NONE` (direct). Proxy passwords come back empty. A pushed profile wins over the plugin's own; removing it (`SetNetworkProfile` without a profile) falls back to the plugin's.
 
 ## Errors
 
-Errors are gRPC status codes. When the upstream source is the problem, the status carries a `google.rpc.ErrorInfo` with domain `source.panelarr` and a reason from `ErrorReason` without its prefix: `CLOUDFLARE_CHALLENGE`, `RATE_LIMITED` (with a `google.rpc.RetryInfo`), `SOURCE_DOWN`, `NOT_FOUND`, `LOGIN_REQUIRED`, `UNSUPPORTED`, for packages `STORE_FETCH_FAILED` and `STORE_INVALID`, and for jobs `ALREADY_RUNNING` and `JOB_DISABLED`.
+Errors are gRPC status codes. When the upstream source is the problem, the status carries a `google.rpc.ErrorInfo` with domain `source.panelarr` and a reason from `ErrorReason` without its prefix: `CLOUDFLARE_CHALLENGE`, `RATE_LIMITED` (with a `google.rpc.RetryInfo`), `SOURCE_DOWN`, `NOT_FOUND`, `LOGIN_REQUIRED`, `UNSUPPORTED`, for packages `STORE_FETCH_FAILED` and `STORE_INVALID`, and for jobs `ALREADY_RUNNING` and `JOB_DISABLED`. `INSTANCE_CHANGED` (FAILED_PRECONDITION) is about the plugin itself: see [restarts](#restarts-and-network-profiles).
 
 ## Wire
 

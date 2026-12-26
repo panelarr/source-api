@@ -38,7 +38,16 @@ Standalone plugins use ports from 8903 up. `plugin.WithRoutes(plugin.Route{Patte
 | settings calls | per-source settings as JSON Schema plus values |
 | `SetNetworkProfile` | pass straight to `httpx.Sources.SetNetworkProfile` |
 | `GetNetworkProfile` | optional: the profile a source uses and its origin, proxy password left out |
-| `Health` | the SDK adds `instance_id` (a random value per process start) unless you set your own |
+| `Health` | the SDK adds `instance_id` (a random value per process start) unless you set your own, and [checks calls against it](#restarts) |
+
+## Restarts
+
+A host can tell that your plugin was restarted and set it up again: it names the `instance_id` from `Health` on its calls, and the SDK refuses a call naming another one before your code runs. There is nothing to write for it ([the rules](protos.md#restarts-and-network-profiles), also for plugins without this SDK). Two things are up to you:
+
+- Run one plugin process per address.
+- If you take network profiles, make no requests to a source before the host has sent its profile (at start-up, say, or from `Health`, `SetConfig` or `ListSources`).
+
+A plugin that forwards to a backend and sets its own `instance_id` should change it when the backend restarts. Only the ID in the latest `Health` answer is accepted. When you notice a restart between two `Health` calls, return `plugin.ErrInstanceChanged()` for calls you haven't acted on.
 
 ## Packages
 

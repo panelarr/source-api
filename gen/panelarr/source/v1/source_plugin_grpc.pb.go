@@ -75,6 +75,9 @@ const (
 // the status carries a google.rpc.ErrorInfo whose `reason` is one of ErrorReason's
 // names without the `ERROR_REASON_` prefix (for example `RATE_LIMITED`), and whose
 // `domain` is `source.panelarr`. RATE_LIMITED may also carry a google.rpc.RetryInfo.
+//
+// A host can name the plugin instance it means a call for, in the
+// "panelarr-expect-instance" header; see HealthResponse.instance_id.
 type SourcePluginServiceClient interface {
 	// GetInfo describes the plugin: identity, version, capabilities, declared limits,
 	// the configuration it expects and the common services it can use.
@@ -581,6 +584,9 @@ func (c *sourcePluginServiceClient) CancelJobRun(ctx context.Context, in *Cancel
 // the status carries a google.rpc.ErrorInfo whose `reason` is one of ErrorReason's
 // names without the `ERROR_REASON_` prefix (for example `RATE_LIMITED`), and whose
 // `domain` is `source.panelarr`. RATE_LIMITED may also carry a google.rpc.RetryInfo.
+//
+// A host can name the plugin instance it means a call for, in the
+// "panelarr-expect-instance" header; see HealthResponse.instance_id.
 type SourcePluginServiceServer interface {
 	// GetInfo describes the plugin: identity, version, capabilities, declared limits,
 	// the configuration it expects and the common services it can use.

@@ -166,6 +166,7 @@ func Remote(baseURL string, opts RemoteOptions) Client {
 	copts := []connect.ClientOption{
 		connect.WithReadMaxBytes(plugin.MaxMessageSize),
 		connect.WithSendMaxBytes(plugin.MaxMessageSize),
+		connect.WithInterceptors(expectConnect{}),
 	}
 	if opts.APIKey != "" {
 		copts = append(copts, connect.WithInterceptors(bearer(opts.APIKey)))
@@ -443,7 +444,7 @@ type grpcClient struct {
 }
 
 func callGRPC[Req, Res any](ctx context.Context, req *Req, f func(context.Context, *Req, ...grpc.CallOption) (*Res, error)) (*Res, error) {
-	res, err := f(ctx, req)
+	res, err := f(expectOutgoing(ctx, req), req)
 	if err != nil {
 		return nil, plugin.FromGRPCError(err)
 	}
@@ -590,7 +591,7 @@ func (g *grpcClient) SetSourceHealthCheck(ctx context.Context, req *sourcev1.Set
 
 func (g *grpcClient) FetchImage(ctx context.Context, req *sourcev1.FetchImageRequest) (ImageStream, error) {
 	ctx, cancel := context.WithCancel(ctx)
-	s, err := g.c.FetchImage(ctx, req)
+	s, err := g.c.FetchImage(expectOutgoing(ctx, req), req)
 	if err != nil {
 		cancel()
 		return nil, plugin.FromGRPCError(err)

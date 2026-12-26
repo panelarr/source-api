@@ -253,6 +253,17 @@ var CompatIDPattern = regexp.MustCompile(`^[a-z0-9-]+:.+$`)
 // CompatID joins a scheme and an ID into a compat ID ("<scheme>:<id>").
 func CompatID(scheme, id string) string { return scheme + ":" + id }
 
+// ExpectInstanceHeader is the request header (gRPC metadata) in which a host
+// names the instance_id of the plugin it means a call for. The SDK refuses a
+// call naming another ID than the one in the latest Health answer with
+// [ErrInstanceChanged], before the plugin's code runs. Health and GetInfo are
+// never checked, and neither is a call without the header.
+const ExpectInstanceHeader = "panelarr-expect-instance"
+
+// InstanceIDPattern is what an instance_id looks like, so that it survives as
+// a header value: 1 to 128 visible ASCII characters, without commas.
+var InstanceIDPattern = regexp.MustCompile(`^[!-+\--~]{1,128}$`)
+
 // InstanceID identifies this run of the process: random, set at start. The
 // SDK puts it in Health answers that don't carry their own, so hosts notice a
 // restart and push configuration and profiles again.
