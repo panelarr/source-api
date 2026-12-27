@@ -7,8 +7,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -151,6 +153,59 @@ func TestInstanceChangedDomain(t *testing.T) {
 				t.Errorf("%s with %q: domains %q, want %q (%v)", name, header, got, want, err)
 			}
 		}
+	}
+}
+
+// Extra routes check the header when it is there, public ones too.
+func TestExtraRoutesCheckTheInstance(t *testing.T) {
+	var ran atomic.Int32
+	icon := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran.Add(1) })
+	srv := httptest.NewServer(plugin.NewHandler(plugintest.New(), "key",
+		plugin.Route{Pattern: "GET /icon", Handler: icon},
+		plugin.Route{Pattern: "GET /public", Handler: icon, Public: true}))
+	t.Cleanup(srv.Close)
+	get := func(path, key string, expect ...string) (int, bool) {
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+key)
+		for _, v := range expect {
+			req.Header.Add(plugin.ExpectInstanceHeader, v)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		return res.StatusCode, plugin.InstanceChangedResponse(res)
+	}
+	if status, refused := get("/icon", "key", plugin.InstanceID); !refused {
+		t.Errorf("before Health: %d", status)
+	}
+	c := client.Remote(srv.URL, client.RemoteOptions{APIKey: "key", Connect: true})
+	if _, err := c.Health(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/icon", "/public"} {
+		for _, sent := range [][]string{{"another"}, {""}, {plugin.InstanceID, "another"}} {
+			if status, refused := get(path, "key", sent...); !refused {
+				t.Errorf("%s with %q: %d", path, sent, status)
+			}
+		}
+		if n := ran.Load(); n != 0 {
+			t.Errorf("%s: the route ran %d times", path, n)
+		}
+		for _, sent := range [][]string{nil, {plugin.InstanceID}} {
+			if status, refused := get(path, "key", sent...); status != http.StatusOK || refused {
+				t.Errorf("%s with %q: %d", path, sent, status)
+			}
+		}
+		ran.Store(0)
+	}
+	// The key comes first.
+	if status, _ := get("/icon", "wrong", "another"); status != http.StatusUnauthorized {
+		t.Errorf("wrong key: %d", status)
 	}
 }
 

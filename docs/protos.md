@@ -58,6 +58,7 @@ The Go SDK does the plugin's part for every plugin: it adds a random ID per proc
 3. **No header, no check.** An empty header is refused. A header sent with several values is refused unless every one of them is the current ID.
 4. **Accept only the current ID:** the one in the latest `Health` answer. There is no grace period for an older one, and before the first answer no ID is current. When `Health` calls overlap, the answer to a call that began earlier must not replace the ID of one that began later.
 5. **Refuse with `FAILED_PRECONDITION`** and a `google.rpc.ErrorInfo` with reason `INSTANCE_CHANGED` and domain `panelarr.plugin`, the same for every kind of Panelarr plugin.
+6. **Check extra HTTP routes too** (icons, say) when a request to one carries the header, by the same rules. Refuse with status `412` and the response header `panelarr-error-reason: INSTANCE_CHANGED`. The Go SDK does it for the routes it is given (`plugin.WithRoutes`, or the routes of `plugin.NewHandler`). Routes mounted anywhere else have to do it themselves: compare the header with the ID your last `Health` answer gave.
 
 A plugin that forwards to a backend and builds its ID from the backend's compares with the ID it answered, and doesn't pass the host's header on to the backend. It learns of a restarted backend through `Health`; when it notices one earlier, it returns the refusal itself for a call it hasn't acted on (`plugin.ErrInstanceChanged()` in Go) until a `Health` answer has carried the new ID.
 

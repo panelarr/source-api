@@ -29,6 +29,8 @@ A plugin keeps what a host sent it (configuration, network profiles) in memory, 
 3. A plugin that is no longer that instance refuses the call before doing anything: `plugin.IsInstanceChanged(err)`, on the wire `FAILED_PRECONDITION` with the reason `INSTANCE_CHANGED`. For `FetchImage` the refusal comes from the stream, instead of its first message.
 4. Ask `Health` again, set the plugin up again (one setup at a time per plugin) and repeat the call once: the refused one did nothing.
 
+Name the instance on requests to a plugin's own HTTP routes too, such as a relative `icon_url`: set the header `plugin.ExpectInstanceHeader`. `plugin.InstanceChangedResponse(res)` recognises the refusal there (status `412`).
+
 Keep watching `Health().instance_id` as well: a changed value means the same, set the plugin up again.
 
 Only the ID given last is accepted. A plugin that forwards to a backend reports an ID that also changes when the backend restarts; once a `Health` answer has carried the new one, the old one is refused.

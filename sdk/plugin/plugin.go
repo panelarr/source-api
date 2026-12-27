@@ -18,6 +18,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"net/http"
 	"regexp"
 
 	sourcev1 "github.com/panelarr/source-api/gen/panelarr/source/v1"
@@ -258,7 +259,20 @@ func CompatID(scheme, id string) string { return scheme + ":" + id }
 // call naming another ID than the one in the latest Health answer with
 // [ErrInstanceChanged], before the plugin's code runs. Health and GetInfo are
 // never checked, and neither is a call without the header.
+//
+// Requests to a plugin's extra HTTP routes ([Route]) are checked the same way
+// when they carry it; see [InstanceChangedResponse].
 const ExpectInstanceHeader = "panelarr-expect-instance"
+
+// ErrorReasonHeader carries the reason of a refused request to an extra HTTP
+// route, e.g. "INSTANCE_CHANGED".
+const ErrorReasonHeader = "panelarr-error-reason"
+
+// InstanceChangedResponse reports whether an extra HTTP route refused a
+// request because it named another instance of the plugin.
+func InstanceChangedResponse(res *http.Response) bool {
+	return res.StatusCode == http.StatusPreconditionFailed && res.Header.Get(ErrorReasonHeader) == string(ReasonInstanceChanged)
+}
 
 // InstanceIDPattern is what an instance_id looks like, so that it survives as
 // a header value: 1 to 128 visible ASCII characters, without commas.
