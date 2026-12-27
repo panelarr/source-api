@@ -3,7 +3,8 @@
 // Package conformance checks that a source plugin follows the
 // panelarr.source.v1 protocol. For each source it walks list → popular →
 // latest → search → details → chapters → pages → image, and it checks the
-// plugin's info, configuration, health, capabilities and error mapping.
+// plugin's info, configuration, health, capabilities and error mapping, and
+// that calls naming another instance of the plugin are refused.
 //
 // Problems are protocol violations: a conformant plugin has none. A source
 // whose site is down is not a protocol violation, so failing steps are
@@ -216,13 +217,20 @@ func checkHealth(ctx context.Context, rep *Report, c client.Client) {
 	if first.GetStatus() == sourcev1.HealthStatus_HEALTH_STATUS_UNSPECIFIED {
 		rep.problem("Health: status is unspecified")
 	}
-	if first.GetInstanceId() == "" {
+	id := first.GetInstanceId()
+	if id == "" {
 		rep.warn("Health: no instance_id; hosts can't tell when the plugin restarted")
 		return
 	}
-	if again, err := c.Health(ctx); err == nil && again.GetInstanceId() != first.GetInstanceId() {
-		rep.problem("Health: instance_id changed from %q to %q while the plugin ran", first.GetInstanceId(), again.GetInstanceId())
+	if again, err := c.Health(ctx); err == nil && again.GetInstanceId() != id {
+		rep.problem("Health: instance_id changed from %q to %q while the plugin ran", id, again.GetInstanceId())
+		id = again.GetInstanceId() // only the latest is accepted
 	}
+	if !plugin.InstanceIDPattern.MatchString(id) {
+		rep.problem("Health: instance_id %q must match %s", id, plugin.InstanceIDPattern)
+		return
+	}
+	checkExpectedInstance(ctx, rep, c, id)
 }
 
 // checkNetworkProfile, after a pushed profile was removed: the source's

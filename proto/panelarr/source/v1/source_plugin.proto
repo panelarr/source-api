@@ -24,7 +24,11 @@ option java_package = "panelarr.source.v1";
 // Errors use gRPC status codes. When a request fails because of the upstream source,
 // the status carries a google.rpc.ErrorInfo whose `reason` is one of ErrorReason's
 // names without the `ERROR_REASON_` prefix (for example `RATE_LIMITED`), and whose
-// `domain` is `source.panelarr`. RATE_LIMITED may also carry a google.rpc.RetryInfo.
+// `domain` is `source.panelarr` (`panelarr.plugin` for INSTANCE_CHANGED). RATE_LIMITED
+// may also carry a google.rpc.RetryInfo.
+//
+// A host can name the plugin instance it means a call for, in the
+// "panelarr-expect-instance" header; see HealthResponse.instance_id.
 service SourcePluginService {
   // GetInfo describes the plugin: identity, version, capabilities, declared limits,
   // the configuration it expects and the common services it can use.
@@ -396,9 +400,18 @@ message HealthResponse {
   HealthStatus status = 1;
   // Optional detail for humans.
   string message = 2;
-  // Changes whenever the plugin starts (and may have lost what a host pushed to it),
-  // and stays the same while it runs. Hosts that see a new value push configuration and
-  // network profiles again. Empty when the plugin doesn't say.
+  // Identifies this run of the plugin: it changes whenever the plugin starts (and may
+  // have lost what a host pushed to it), and stays the same while it runs. Hosts that see
+  // a new value push configuration and network profiles again. Plugins fill it in with 1
+  // to 128 visible ASCII characters, without commas; a new random value at every start
+  // will do. Hosts can't tell anything from an empty one.
+  //
+  // A host names the value on its later calls in the "panelarr-expect-instance" header
+  // (gRPC metadata). The plugin then refuses, before doing anything, a call that names
+  // another value than the one in its latest Health answer, with FAILED_PRECONDITION and
+  // the reason INSTANCE_CHANGED. Health and GetInfo are never checked, and neither is a
+  // call without the header. An empty header is refused, and so is one sent with several
+  // values unless each is that value.
   string instance_id = 3;
 }
 
@@ -439,6 +452,10 @@ enum ErrorReason {
   // The job can't run now; Job.disabled_reason says why. Sent with FAILED_PRECONDITION;
   // the ErrorInfo's metadata `job_id` names the job.
   ERROR_REASON_JOB_DISABLED = 10;
+  // The call names another instance of the plugin than the one that got it (see
+  // HealthResponse.instance_id). Sent with FAILED_PRECONDITION and the
+  // domain `panelarr.plugin`; the call did nothing.
+  ERROR_REASON_INSTANCE_CHANGED = 11;
 }
 
 // ---------------------------------------------------------------------------

@@ -62,7 +62,8 @@ type Config struct {
 }
 
 // Route is an extra HTTP route of a standalone plugin. It needs the API key
-// like the API unless Public is set.
+// like the API unless Public is set. A request that names a plugin instance
+// (see [ExpectInstanceHeader]) is checked like a call.
 type Route struct {
 	// Pattern is an http.ServeMux pattern, e.g. "GET /metrics".
 	Pattern string
@@ -198,14 +199,15 @@ func NewHTTPServer(p Plugin, apiKey string, routes ...Route) *http.Server {
 // NewHandler returns the plugin's HTTP handler (see [NewHTTPServer]).
 func NewHandler(p Plugin, apiKey string, routes ...Route) http.Handler {
 	mux := http.NewServeMux()
+	srv := &connectServer{p: p}
 	path, h := sourcev1connect.NewSourcePluginServiceHandler(
-		&connectServer{p: p},
+		srv,
 		connect.WithReadMaxBytes(MaxMessageSize),
 		connect.WithSendMaxBytes(MaxMessageSize),
 	)
 	mux.Handle(path, requireKey(apiKey, h))
 	for _, r := range routes {
-		h := r.Handler
+		h := srv.checkRoute(r.Handler)
 		if !r.Public {
 			h = requireKey(apiKey, h)
 		}
@@ -216,6 +218,20 @@ func NewHandler(p Plugin, apiKey string, routes ...Route) http.Handler {
 		_, _ = io.WriteString(w, "ok\n")
 	})
 	return mux
+}
+
+// checkRoute checks the instance a request to an extra route names, as
+// checkConnect does for the API. Plain HTTP has no status details, so the
+// refusal is a 412 with its reason in [ErrorReasonHeader].
+func (s *connectServer) checkRoute(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.ids.Allows(r.Header.Values(ExpectInstanceHeader)) {
+			w.Header().Set(ErrorReasonHeader, string(ReasonInstanceChanged))
+			http.Error(w, ErrInstanceChanged().Message, http.StatusPreconditionFailed)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func requireKey(key string, next http.Handler) http.Handler {

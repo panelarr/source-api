@@ -21,7 +21,7 @@ The same binary runs both ways:
 - **Managed:** the host starts it as a child process and talks gRPC to it over a local socket (HashiCorp go-plugin). `plugin.Main` notices the handshake and ignores `--listen`.
 - **Standalone:** `my-plugin --listen :8905 --api-key KEY [--config config.json]` serves gRPC and Connect on that port (HTTP/1.1 and cleartext HTTP/2). Every call needs `Authorization: Bearer KEY` except `Health` and `GET /healthz`. The flags can also come from `PLUGIN_LISTEN`, `PLUGIN_API_KEY` and `PLUGIN_CONFIG`.
 
-Standalone plugins use ports from 8903 up. `plugin.WithRoutes(plugin.Route{Pattern: "GET /metrics", Handler: h})` adds HTTP routes next to the API (behind the API key unless `Public`), e.g. metrics or icons.
+Standalone plugins use ports from 8903 up. `plugin.WithRoutes(plugin.Route{Pattern: "GET /metrics", Handler: h})` adds HTTP routes next to the API (behind the API key unless `Public`), e.g. metrics or icons. The SDK also checks a [named instance](#restarts) on them; routes you serve without it need [that check](protos.md#restarts-and-network-profiles) of their own.
 
 ## What to implement
 
@@ -38,7 +38,16 @@ Standalone plugins use ports from 8903 up. `plugin.WithRoutes(plugin.Route{Patte
 | settings calls | per-source settings as JSON Schema plus values |
 | `SetNetworkProfile` | pass straight to `httpx.Sources.SetNetworkProfile` |
 | `GetNetworkProfile` | optional: the profile a source uses and its origin, proxy password left out |
-| `Health` | the SDK adds `instance_id` (a random value per process start) unless you set your own |
+| `Health` | the SDK adds `instance_id` (a random value per process start) unless you set your own, and [checks calls against it](#restarts) |
+
+## Restarts
+
+A host can tell that your plugin was restarted and set it up again: it names the `instance_id` from `Health` on its calls, and the SDK refuses a call naming another one before your code runs. There is nothing to write for it ([the rules](protos.md#restarts-and-network-profiles), also for plugins without this SDK). Two things are up to you:
+
+- Run one plugin process per address.
+- If you take network profiles, make no requests to a source before the host has sent its profile (at start-up, say, or from `Health`, `SetConfig` or `ListSources`).
+
+A plugin that forwards to a backend and sets its own `instance_id` should change it when the backend restarts. Only the ID in the latest `Health` answer is accepted. When you notice a restart between two `Health` calls, return `plugin.ErrInstanceChanged()` for calls you haven't acted on.
 
 ## Packages
 
