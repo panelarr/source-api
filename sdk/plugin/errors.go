@@ -21,8 +21,15 @@ import (
 	sourcev1 "github.com/panelarr/source-api/gen/panelarr/source/v1"
 )
 
-// ErrorDomain is the google.rpc.ErrorInfo domain of source errors.
-const ErrorDomain = "source.panelarr"
+// Domains of the google.rpc.ErrorInfo that carries a reason.
+const (
+	// ErrorDomain is the domain of source errors.
+	ErrorDomain = "source.panelarr"
+	// InstanceErrorDomain is the domain of [ReasonInstanceChanged]. That
+	// refusal is about the plugin process, not a source, and is the same in
+	// every kind of Panelarr plugin.
+	InstanceErrorDomain = "panelarr.plugin"
+)
 
 // Code is a status code. The values are the gRPC/Connect codes.
 type Code = connect.Code
@@ -289,6 +296,9 @@ func details(pe *Error) []proto.Message {
 	var out []proto.Message
 	if pe.Reason != "" {
 		info := &errdetails.ErrorInfo{Reason: string(pe.Reason), Domain: ErrorDomain}
+		if pe.Reason == ReasonInstanceChanged {
+			info.Domain = InstanceErrorDomain
+		}
 		for k, v := range pe.Metadata {
 			if info.Metadata == nil {
 				info.Metadata = map[string]string{}

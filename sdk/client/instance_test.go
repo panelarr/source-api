@@ -12,9 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	sourcev1 "github.com/panelarr/source-api/gen/panelarr/source/v1"
@@ -119,6 +121,34 @@ func TestEveryMethodChecksTheInstance(t *testing.T) {
 				if err := rawCall(conn, method, sent...); !plugin.IsInstanceChanged(err) {
 					t.Errorf("%s: %s with %q: %v", name, method, sent, err)
 				}
+			}
+		}
+	}
+}
+
+// The refusal has the domain every kind of Panelarr plugin uses for it; other
+// reasons keep the one of source errors.
+func TestInstanceChangedDomain(t *testing.T) {
+	p := plugintest.New()
+	for name, addr := range map[string]string{
+		"standalone": strings.TrimPrefix(serve(t, p, ""), "http://"),
+		"managed":    grpcGo(t, p),
+	} {
+		c := sourcev1.NewSourcePluginServiceClient(dial(t, addr))
+		for header, want := range map[string]string{"another": plugin.InstanceErrorDomain, "": plugin.ErrorDomain} {
+			ctx := context.Background()
+			if header != "" {
+				ctx = metadata.AppendToOutgoingContext(ctx, plugin.ExpectInstanceHeader, header)
+			}
+			_, err := c.GetSource(ctx, &sourcev1.GetSourceRequest{SourceId: "nope"})
+			var got []string
+			for _, d := range status.Convert(err).Details() {
+				if info, ok := d.(*errdetails.ErrorInfo); ok {
+					got = append(got, info.GetDomain())
+				}
+			}
+			if len(got) != 1 || got[0] != want {
+				t.Errorf("%s with %q: domains %q, want %q (%v)", name, header, got, want, err)
 			}
 		}
 	}

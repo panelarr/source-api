@@ -74,7 +74,8 @@ const (
 // Errors use gRPC status codes. When a request fails because of the upstream source,
 // the status carries a google.rpc.ErrorInfo whose `reason` is one of ErrorReason's
 // names without the `ERROR_REASON_` prefix (for example `RATE_LIMITED`), and whose
-// `domain` is `source.panelarr`. RATE_LIMITED may also carry a google.rpc.RetryInfo.
+// `domain` is `source.panelarr` (`panelarr.plugin` for INSTANCE_CHANGED). RATE_LIMITED
+// may also carry a google.rpc.RetryInfo.
 //
 // A host can name the plugin instance it means a call for, in the
 // "panelarr-expect-instance" header; see HealthResponse.instance_id.
@@ -583,7 +584,8 @@ func (c *sourcePluginServiceClient) CancelJobRun(ctx context.Context, in *Cancel
 // Errors use gRPC status codes. When a request fails because of the upstream source,
 // the status carries a google.rpc.ErrorInfo whose `reason` is one of ErrorReason's
 // names without the `ERROR_REASON_` prefix (for example `RATE_LIMITED`), and whose
-// `domain` is `source.panelarr`. RATE_LIMITED may also carry a google.rpc.RetryInfo.
+// `domain` is `source.panelarr` (`panelarr.plugin` for INSTANCE_CHANGED). RATE_LIMITED
+// may also carry a google.rpc.RetryInfo.
 //
 // A host can name the plugin instance it means a call for, in the
 // "panelarr-expect-instance" header; see HealthResponse.instance_id.

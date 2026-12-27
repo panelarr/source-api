@@ -57,7 +57,7 @@ The Go SDK does the plugin's part for every plugin: it adds a random ID per proc
 2. **Check the header on every method**, unary and streaming, over every protocol the plugin serves, except `Health` and `GetInfo`, which are never checked. Check it before doing anything; for `FetchImage`, before the first message.
 3. **No header, no check.** An empty header is refused. A header sent with several values is refused unless every one of them is the current ID.
 4. **Accept only the current ID:** the one in the latest `Health` answer. There is no grace period for an older one, and before the first answer no ID is current. When `Health` calls overlap, the answer to a call that began earlier must not replace the ID of one that began later.
-5. **Refuse with `FAILED_PRECONDITION`** and a `google.rpc.ErrorInfo` with reason `INSTANCE_CHANGED` and domain `source.panelarr`.
+5. **Refuse with `FAILED_PRECONDITION`** and a `google.rpc.ErrorInfo` with reason `INSTANCE_CHANGED` and domain `panelarr.plugin`, the same for every kind of Panelarr plugin.
 
 A plugin that forwards to a backend and builds its ID from the backend's compares with the ID it answered, and doesn't pass the host's header on to the backend. It learns of a restarted backend through `Health`; when it notices one earlier, it returns the refusal itself for a call it hasn't acted on (`plugin.ErrInstanceChanged()` in Go) until a `Health` answer has carried the new ID.
 
@@ -70,7 +70,7 @@ Two more rules hold for every plugin:
 
 ## Errors
 
-Errors are gRPC status codes. When the upstream source is the problem, the status carries a `google.rpc.ErrorInfo` with domain `source.panelarr` and a reason from `ErrorReason` without its prefix: `CLOUDFLARE_CHALLENGE`, `RATE_LIMITED` (with a `google.rpc.RetryInfo`), `SOURCE_DOWN`, `NOT_FOUND`, `LOGIN_REQUIRED`, `UNSUPPORTED`, for packages `STORE_FETCH_FAILED` and `STORE_INVALID`, and for jobs `ALREADY_RUNNING` and `JOB_DISABLED`. `INSTANCE_CHANGED` (FAILED_PRECONDITION) is about the plugin itself: see [restarts](#restarts-and-network-profiles).
+Errors are gRPC status codes. When the upstream source is the problem, the status carries a `google.rpc.ErrorInfo` with domain `source.panelarr` and a reason from `ErrorReason` without its prefix: `CLOUDFLARE_CHALLENGE`, `RATE_LIMITED` (with a `google.rpc.RetryInfo`), `SOURCE_DOWN`, `NOT_FOUND`, `LOGIN_REQUIRED`, `UNSUPPORTED`, for packages `STORE_FETCH_FAILED` and `STORE_INVALID`, and for jobs `ALREADY_RUNNING` and `JOB_DISABLED`. `INSTANCE_CHANGED` (FAILED_PRECONDITION) is about the plugin itself and has the domain `panelarr.plugin`: see [restarts](#restarts-and-network-profiles).
 
 ## Wire
 

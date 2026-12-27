@@ -282,7 +282,8 @@ const (
 	// the ErrorInfo's metadata `job_id` names the job.
 	ErrorReason_ERROR_REASON_JOB_DISABLED ErrorReason = 10
 	// The call names another instance of the plugin than the one that got it (see
-	// HealthResponse.instance_id). Sent with FAILED_PRECONDITION; the call did nothing.
+	// HealthResponse.instance_id). Sent with FAILED_PRECONDITION and the
+	// domain `panelarr.plugin`; the call did nothing.
 	ErrorReason_ERROR_REASON_INSTANCE_CHANGED ErrorReason = 11
 )
 
